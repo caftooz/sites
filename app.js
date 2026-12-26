@@ -35,9 +35,11 @@ function header(){
  $('.tools').innerHTML=btn('bookmarks',I('mark')+s.stars.length,s.stars.length?'saved':'','Закладки, '+s.stars.length)+btn('theme',I(s.dark?'sun':'moon'),'',s.dark?'Светлая тема':'Тёмная тема')
 }
 function render(up=true){
+ document.body.classList.toggle('studying',s.page==='cards');
  setGuideLink();save();header();main.innerHTML=({cards,quiz,lab,list})[s.page]();
  if(s.page==='list'){$('#search').value=search;fillList()}
  if(up)window.scrollTo(0,0);
+ if(s.page==='cards')sizeDeck();
 }
 function change(page){s.page=page;flip=false;origin=null;render()}
 const mark=i=>btn('star:'+i,I('mark'),'icon '+(s.stars.includes(i)?'saved':''),s.stars.includes(i)?'Убрать из закладок':'Добавить в закладки','aria-pressed="'+s.stars.includes(i)+'"');
@@ -50,17 +52,46 @@ const empty=(msg,act='group:all',label='Все билеты')=>'<div class="empt
 const bar=(n,total)=>'<div class="track"><div style="width:'+n/total*100+'%"></div></div>';
 function cards(){
  const i=s.deck[s.pos],d=D[i];
- let html=title('Тренировка',btn('shuffle',I('shuffle')+'<span>Перемешать</span>','outline shuffle '+(s.mix?'ison':''),s.mix?'Вернуть порядок билетов':'Перемешать билеты','aria-pressed="'+s.mix+'"')+btn('filters',I('filter'),'outline icon '+(s.group!=='all'?'ison':''),'Выбрать тему или набор'));
- if(s.group!=='all')html+='<div style="margin:-6px 0 14px">'+btn('group:all',groups[s.group]+' '+I('close'),'pill on','Вернуться ко всем билетам')+'</div>';
- if(!d)return html+empty('В этом наборе пока нет билетов.');
- html+='<div class="stack"><article class="card" aria-live="polite">'+head(i);
- if(!flip)html+='<div class="front"><img src="database.svg" alt="" draggable="false"><h2>'+esc(d.q)+'</h2></div>'+btn('flip',I('eye')+'Показать ответ','primary');
- else html+='<div class="flow"><h3>'+esc(d.q)+'</h3></div>'+answer(d)+'<div class="row equal">'+btn('rate:n',I('repeat')+'Повторить','again')+btn('rate:y',I('yes')+'Знаю','good')+'</div>'+btn('flip','Скрыть ответ','link wide');
- html+='</article></div><div class="pager">'+btn('prev',I('prev'),'circ','Предыдущий билет')+btn('jump','<span><b>'+(s.pos+1)+'</b> из '+s.deck.length+'</span>','','Перейти к карточке')+btn('next',I('next'),'circ','Следующий билет')+'</div>';
- html+='<div class="stats">'+[['y','yes','Знаю'],['n','no','Повторить'],['u','','Не изучены']].map(([g,c,t])=>btn('status:'+g,'<i class="'+c+'"></i>'+t+' <b>'+ids(g).length+'</b>')).join('')+'</div>';
- if(origin)html+=btn('return','К списку билетов','link wide');
- return html
+ if(!d)return empty('В этом наборе пока нет билетов.');
+ const stats='<div class="stats">'+[['y','yes','Знаю'],['n','no','Повторить'],['u','','Не изучены']].map(([g,c,t])=>btn('status:'+g,'<i class="'+c+'"></i>'+t+' <b>'+ids(g).length+'</b>')).join('')+'</div>';
+ const filter=s.group==='all'?'':btn('group:all','<span>'+groups[s.group]+'</span>'+I('close'),'pill on','Вернуться ко всем билетам');
+ const back=origin?btn('return',I('list')+'К списку','link','К списку билетов'):'';
+ const toolbar='<div class="deck-top"><h1>Тренировка</h1>'+back+(filter||(!origin?stats:''))+'</div>';
+ const tools=btn('shuffle',I('shuffle'),'icon '+(s.mix?'selected':''),s.mix?'Вернуть порядок билетов':'Перемешать билеты','aria-pressed="'+s.mix+'"')+
+   btn('filters',I('filter'),'icon '+(s.group!=='all'?'selected':''),'Выбрать тему или набор')+mark(i);
+ const question='<div class="front"><img src="database.svg" alt="" draggable="false"><h2>'+esc(d.q)+'</h2></div>';
+ const solution='<div class="card-text"><h2>'+esc(d.title)+'</h2><div class="full-text">'+d.a.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div><p class="brief">'+esc(shortAnswers[i])+'</p></div>'+
+   '<div class="card-extras">'+btn('flip','Вопрос','link','Скрыть ответ')+btn('explain','Подробнее','link more')+btn('sample','Пример','link')+'</div>';
+ const card='<div class="stack"><article class="card"><div class="cardhead">'+badge(i)+'<div class="card-tools">'+tools+'</div></div><div class="face" aria-live="polite">'+(flip?solution:question)+'</div></article></div>';
+ const pager='<div class="pager">'+btn('prev',I('prev'),'circ','Предыдущий билет')+btn('jump','<span><b>'+(s.pos+1)+'</b> из '+s.deck.length+'</span>','','Перейти к карточке')+btn('next',I('next'),'circ','Следующий билет')+'</div>';
+ const controls=flip?btn('rate:n',I('repeat')+'Повторить','again')+btn('rate:y',I('yes')+'Знаю','good'):btn('flip',I('eye')+'Показать ответ','primary');
+ return toolbar+card+'<div class="deck-bottom">'+pager+'<div class="deck-actions">'+controls+'</div></div>'
 }
+// Measure after layout, including changes to the mobile browser chrome and text size.
+function fitCard(){
+ const face=main.querySelector('.face');
+ if(!face)return;
+ const text=face.querySelector('.card-text');
+ if(text){
+  face.classList.remove('compact','tight');
+  if(text.scrollHeight>text.clientHeight+1)face.classList.add('compact');
+  if(text.scrollHeight>text.clientHeight+1)face.classList.add('tight');
+ }else{
+  const front=face.querySelector('.front');
+  front.classList.remove('tight');
+  if(front.scrollHeight>front.clientHeight+1)front.classList.add('tight');
+ }
+}
+function sizeDeck(){
+ if(s.page!=='cards')return;
+ const nav=$('nav');
+ main.style.setProperty('--nav-height',(getComputedStyle(nav).position==='fixed'?nav.offsetHeight:0)+'px');
+ fitCard()
+}
+const deckObserver=new ResizeObserver(sizeDeck);
+deckObserver.observe($('nav'));
+deckObserver.observe(main);
+window.addEventListener('resize',sizeDeck);
 function startDeck(g,i=null){
  let a=ids(g);if(!a.length){toast('В этом наборе пока нет билетов');return}
  s.group=g;s.deck=s.mix?shuffled(a):a;s.pos=Math.max(0,s.deck.indexOf(i));s.page='cards';flip=false;render()
@@ -120,10 +151,10 @@ function phoneLab(){
  const z=s.drill;
  if(z.index===z.queue.length){
   const misses=z.queue.filter(k=>z.picks[k]!==0);
-  return '<section class="panel flow"><span class="badge">Продажа игрушек</span><h2>Верно '+(z.queue.length-misses.length)+' из '+z.queue.length+'</h2>'+(misses.length?btn('retryDrill','Повторить ошибки · '+misses.length,'primary'):'<p>Все шаги выполнены. Можно переходить к работе с полным набором данных.</p>')+btn('allDrills','Пройти заново','outline wide')+btn('labmode:ssms','Перейти к заданиям в SSMS','link wide')+'</section>'
+  return '<section class="panel flow"><span class="badge">Пример · Игрушки</span><h2>Верно '+(z.queue.length-misses.length)+' из '+z.queue.length+'</h2>'+(misses.length?btn('retryDrill','Повторить ошибки · '+misses.length,'primary'):'<p>Все шаги выполнены. Можно переходить к работе с полным набором данных.</p>')+btn('allDrills','Пройти заново','outline wide')+btn('labmode:ssms','Перейти к заданиям в SSMS','link wide')+'</section>'
  }
  const k=z.queue[z.index], [name,text,choices,why]=drills[k],pick=z.picks[k],done=pick!==undefined;
- return '<section class="panel flow"><div class="cardhead"><span class="badge">Продажа игрушек</span><b class="muted">'+(z.index+1)+' из '+z.queue.length+'</b></div>'+bar(z.index+Number(done),z.queue.length)+'<h2>'+esc(name)+'</h2><p>'+esc(text)+'</p><div class="list">'+z.order.map((v,j)=>btn('drill:'+v,'<em>'+('АБВГ'[j])+'</em>'+esc(choices[v]),'choice '+(done?(v===0?'right':v===pick?'wrong':''):''),'',done?'disabled':'')).join('')+'</div>'+(done?'<div class="flow" id="feedback" role="status"><div class="note '+(pick===0?'right':'wrong')+'"><b>'+(pick===0?'Верно!':'Правильный ответ — '+esc(choices[0]))+'</b></div><p>'+esc(why)+'</p>'+btn('stepDrill',z.index===z.queue.length-1?'Показать результат':'Следующее задание','primary')+'</div>':'')+'</section>'
+ return '<section class="panel flow"><div class="cardhead"><span class="badge">Пример · Игрушки</span><b class="muted">'+(z.index+1)+' из '+z.queue.length+'</b></div>'+bar(z.index+Number(done),z.queue.length)+'<h2>'+esc(name)+'</h2><p>'+esc(text)+'</p><div class="list">'+z.order.map((v,j)=>btn('drill:'+v,'<em>'+('АБВГ'[j])+'</em>'+esc(choices[v]),'choice '+(done?(v===0?'right':v===pick?'wrong':''):''),'',done?'disabled':'')).join('')+'</div>'+(done?'<div class="flow" id="feedback" role="status"><div class="note '+(pick===0?'right':'wrong')+'"><b>'+(pick===0?'Верно!':'Правильный ответ — '+esc(choices[0]))+'</b></div><p>'+esc(why)+'</p>'+btn('stepDrill',z.index===z.queue.length-1?'Показать результат':'Следующее задание','primary')+'</div>':'')+'</section>'
 }
 function newDrill(queue=[0,1,2,3,4,5,6]){
  return {queue,index:0,picks:{},order:shuffled([0,1,2,3])}
@@ -131,7 +162,7 @@ function newDrill(queue=[0,1,2,3,4,5,6]){
 function fullLab(){
 
  const n=Object.keys(s.practice).length;
- return '<section class="panel flow"><span class="badge">Вариант 060 · Билет № 2</span><h2>Продажа детских игрушек</h2><p>Решай задания в SSMS на данных из своего архива и вводи результаты для проверки. Здесь можно изучить разбор каждого шага. SQL на сайте не выполняется.</p><div class="cardhead"><b id="pCount">Решено '+n+' из 7</b>'+btn('resetLab','Сбросить','link')+'</div><div id="pBar">'+bar(n,7)+'</div></section><div class="list"><details><summary>'+I('list')+'Условия и пример расчёта'+I('down')+'</summary><div class="inside flow"><p>Одна уникальная исходная строка — одна продажа. Пустые блоки А–Г не образуют позиций. Полное ФИО после очистки однозначно определяет человека в пределах одной роли.</p><p>Регистр, лишние пробелы и приставка «г.» у города не меняют сущность. Даты — ГГГГ-ММ-ДД или ДД.ММ.ГГГГ. Время — 24-часовое. Скидки «5», «5%» и «5 %» равны, «нет» означает ноль.</p><p>Сумма позиции = цена × количество × (100 − скидка) / 100. Например, 3 игрушки по 990 ₽ со скидкой 12 % стоят 2 613,60 ₽.</p><p>Сохрани все статусы. Для отчётов используй только завершённые продажи. На защите покажи схему, запросы и результаты проверок.</p></div></details>'+
+ return '<section class="panel flow"><span class="badge">Учебный пример · 060</span><h2>Продажа детских игрушек</h2><p>Проверка чисел подходит только для примера с игрушками. В другом CSV будут свои поля и итоги. Если файла нет, можно сразу открыть разбор каждого шага. SQL выполняй в SSMS.</p><div class="cardhead"><b id="pCount">Решено '+n+' из 7</b>'+btn('resetLab','Сбросить','link')+'</div><div id="pBar">'+bar(n,7)+'</div></section><div class="list"><details><summary>'+I('list')+'Условия и пример расчёта'+I('down')+'</summary><div class="inside flow"><p>Одна уникальная исходная строка — одна продажа. Пустые блоки А–Г не образуют позиций. Полное ФИО после очистки однозначно определяет человека в пределах одной роли.</p><p>Регистр, лишние пробелы и приставка «г.» у города не меняют сущность. Даты — ГГГГ-ММ-ДД или ДД.ММ.ГГГГ. Время — 24-часовое. Скидки «5», «5%» и «5 %» равны, «нет» означает ноль.</p><p>Сумма позиции = цена × количество × (100 − скидка) / 100. Например, 3 игрушки по 990 ₽ со скидкой 12 % стоят 2 613,60 ₽.</p><p>Сохрани все статусы. Для отчётов используй только завершённые продажи. На защите покажи схему, запросы и результаты проверок.</p></div></details>'+
  P.map((p,i)=>'<details id="step'+i+'"><summary><span class="num '+(s.practice[i]?'y':'')+'">'+(s.practice[i]?I('yes'):i+1)+'</span>'+esc(p.title)+I('down')+'</summary><div class="inside"><p class="reading">'+esc(p.desc)+'</p><h3 style="margin:18px 0 12px">'+esc(p.q)+'</h3><div class="row"><input id="p'+i+'" aria-label="Ответ на задание '+(i+1)+'" type="text" inputmode="decimal" placeholder="Ответ" value="'+(s.practice[i]?p.val.replace('.',','):'')+'">'+btn('check:'+i,'Проверить','outline ison')+'</div><p role="status" id="msg'+i+'" class="checkinfo"></p>'+btn('solution:'+i,'Показать разбор','link wide','','aria-expanded="false"')+'<div class="flow" id="sol'+i+'" hidden><p><strong>'+esc(p.ex)+'</strong></p>'+(i===4?report():'')+'<p>'+esc(p.a)+'</p><div class="label">Пример T-SQL</div><pre>'+esc(p.sql)+'</pre><p class="muted">Фрагмент для учебной схемы. Сверь имена таблиц, полей и значения ID со своей базой.</p></div></div></details>').join('')+'</div>'
 }
 function report(){
@@ -174,6 +205,11 @@ function action(b){
   if(s.page==='list')render(false);
   else{save();header();b.outerHTML=mark(i)}
   toast(adding?'Билет добавлен в закладки':'Билет убран из закладок');break
+ }
+ case 'sample':modal('Пример',example(D[s.deck[s.pos]]).replace('<strong>Пример</strong>','')+btn('close','К ответу','outline wide'));break;
+ case 'explain':{
+  const d=D[s.deck[s.pos]];
+  modal(d.title,d.a.map(x=>'<p>'+esc(x)+'</p>').join('')+example(d)+btn('close','К ответу','outline wide'));break
  }
  case 'flip':flip=!flip;render();break;
  case 'next':move(1);break;
